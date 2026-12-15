@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.mecanicai.common.AppException;
 import com.mecanicai.config.AppProperties;
@@ -119,10 +120,19 @@ public class HealthReportService {
 	 * Guarda el informe como el último de ese coche. Solo cuenta para el límite semanal si el coche aún no tenía
 	 * informe: actualizar los datos de uno que ya lo tiene es gratis.
 	 */
+	@Transactional
 	public ReportResult save(UUID userId, SaveReportRequest request) {
 		validateItems(request.input());
-		// Comprueba que el coche es suyo antes de gastar un informe
-		vehicles.require(userId, request.vehicleId());
+		String reading = request.input().currentKm().trim();
+		if (!reading.matches("[0-9]{1,9}|[0-9]{1,3}(?:[. \\u00a0\\u202f][0-9]{3}){1,2}")) {
+			throw AppException.badRequest("VALIDATION", "Indica un kilometraje válido.");
+		}
+		int km = Integer.parseInt(reading.replaceAll("[^0-9]", ""));
+		if (km > 2_000_000) {
+			throw AppException.badRequest("VALIDATION", "El kilometraje máximo es de 2.000.000 km.");
+		}
+		users.lock(userId);
+		vehicles.require(userId, request.vehicleId()).recordReading(km);
 		int limit = planOf(userId).weeklyReports();
 		boolean update = jdbc.sql("SELECT 1 FROM health_report WHERE vehicle_id = :vehicle")
 			.param("vehicle", request.vehicleId())
@@ -133,23 +143,15 @@ public class HealthReportService {
 				"Ya has hecho tus %d informes médicos de esta semana. Se renuevan el lunes.".formatted(limit));
 
 		Instant now = Instant.now();
-		try {
-			jdbc.sql("""
-					INSERT INTO health_report (vehicle_id, user_id, input_json, updated_at)
-					VALUES (:vehicle, :user, :json, :updatedAt)
-					ON CONFLICT (vehicle_id) DO UPDATE SET input_json = EXCLUDED.input_json, updated_at = EXCLUDED.updated_at""")
-				.param("vehicle", request.vehicleId())
-				.param("user", userId)
-				.param("json", jsonMapper.writeValueAsString(request.input()))
-				.param("updatedAt", Timestamp.from(now))
-				.update();
-		}
-		catch (RuntimeException ex) {
-			if (reservation != null) {
-				usage.refund(reservation);
-			}
-			throw ex;
-		}
+		jdbc.sql("""
+				INSERT INTO health_report (vehicle_id, user_id, input_json, updated_at)
+				VALUES (:vehicle, :user, :json, :updatedAt)
+				ON CONFLICT (vehicle_id) DO UPDATE SET input_json = EXCLUDED.input_json, updated_at = EXCLUDED.updated_at""")
+			.param("vehicle", request.vehicleId())
+			.param("user", userId)
+			.param("json", jsonMapper.writeValueAsString(request.input()))
+			.param("updatedAt", Timestamp.from(now))
+			.update();
 		Usage current = reservation != null ? reservation.usage() : usage.peekWeekly(userSubject(userId), limit);
 		return new ReportResult(new SavedReport(request.vehicleId(), request.input(), now), current);
 	}

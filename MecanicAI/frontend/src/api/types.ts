@@ -69,7 +69,7 @@ export interface EngineOption {
 
 export interface EngineSuggestions {
   engines: EngineOption[]
-  source: 'cache' | 'ai' | 'demo' | 'limited' | 'unavailable'
+  source: 'catalog' | 'cache' | 'ai' | 'demo' | 'limited' | 'unavailable'
 }
 
 /** Coche elegido en el asistente. Los ids son null si se escribió a mano. */
@@ -84,6 +84,7 @@ export interface VehicleSpec {
   powerCv: number | null
   /** Matrícula (opcional), en mayúsculas y sin espacios: "1234BCD". No se envía a la IA. */
   plate: string | null
+  currentKm: number | null
 }
 
 export interface Vehicle extends VehicleSpec {
@@ -123,7 +124,7 @@ export interface ShareLink {
 /** Consulta compartida tal como la ve quien abre el enlace: sin dueño ni matrícula. */
 export interface SharedConversation {
   title: string
-  vehicle: Omit<VehicleSpec, 'plate'>
+  vehicle: Omit<VehicleSpec, 'plate' | 'currentKm'>
   messages: ChatMessage[]
   expiresAt: string
 }

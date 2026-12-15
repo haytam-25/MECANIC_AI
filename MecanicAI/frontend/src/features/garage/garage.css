@@ -389,3 +389,8 @@
     transform: perspective(60px) rotateX(10deg);
   }
 }
+
+.mileage {
+  margin-top: 0.6rem;
+  padding: 0.85rem 1rem;
+}

@@ -11,7 +11,7 @@ import { useSession } from '../../context/session.ts'
 import { useToast } from '../../context/toast.ts'
 import { brandAbbr, displayName, engineLabel } from '../../lib/vehicle.ts'
 import { chatPath } from '../garage/paths.ts'
-import { chatQuestion, evaluate } from './health.ts'
+import { chatQuestion, evaluate, parseKm } from './health.ts'
 import { ReportForm } from './ReportForm.tsx'
 import { GuestReportHint, ReportLimitCard, SaveReportCard } from './ReportNotices.tsx'
 import { ReportView } from './ReportView.tsx'
@@ -38,7 +38,7 @@ const EMPTY_INPUT: ReportInput = { currentKm: '', timing: null, answers: {} }
 
 /** Informe médico de un coche: carga su plan de mantenimiento, pide los datos y muestra el resultado. */
 export function VehicleReport({ vehicle, vehicleId, saved, onSaved, backTo }: VehicleReportProps) {
-  const { me, setReportUsage } = useSession()
+  const { me, setReportUsage, recordReading } = useSession()
   const navigate = useNavigate()
   const toast = useToast()
   const [plan, setPlan] = useState<MaintenancePlan | null>(null)
@@ -91,6 +91,8 @@ export function VehicleReport({ vehicle, vehicleId, saved, onSaved, backTo }: Ve
         setReportUsage(usage)
         setShown({ input, savedAt: new Date().toISOString() })
       }
+      const km = parseKm(input.currentKm)
+      if (km !== null) recordReading(vehicleId, km)
       setEditing(false)
       showTop()
     } catch (e) {
@@ -181,7 +183,7 @@ export function VehicleReport({ vehicle, vehicleId, saved, onSaved, backTo }: Ve
               )}
               <ReportForm
                 plan={plan}
-                initial={shown?.input ?? EMPTY_INPUT}
+                initial={shown?.input ?? { ...EMPTY_INPUT, currentKm: String(vehicle.currentKm ?? '') }}
                 quota={updating ? null : me.reports}
                 guest={guest}
                 submitting={submitting}

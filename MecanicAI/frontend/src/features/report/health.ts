@@ -30,8 +30,8 @@ export const emptyAnswer = (): ItemAnswer => ({ kind: 'known', km: '', time: '',
 
 /** "125.000" o "125 000" → 125000. null si está vacío o no es un número entero válido. */
 export function parseKm(text: string): number | null {
+  if (!/^(?:\d{1,9}|\d{1,3}(?:[. \u00a0\u202f]\d{3}){1,2})$/.test(text.trim())) return null
   const clean = text.replace(/[.\s]/g, '')
-  if (!/^\d{1,9}$/.test(clean)) return null
   const km = Number(clean)
   return km <= MAX_KM ? km : null
 }
@@ -276,7 +276,7 @@ export function diagnose(results: ItemResult[]): Diagnosis {
 /** Pregunta para el chat con lo más importante del informe. */
 export function chatQuestion(results: ItemResult[], currentKm: string): string {
   const km = parseKm(currentKm)
-  const intro = `He hecho el informe médico de mi coche${km !== null ? ` (tiene ${formatKm(km)})` : ''}.`
+  const intro = `He hecho el informe médico de mi coche${km !== null ? ` cuando tenía ${formatKm(km)}` : ''}.`
   const urgent = results.filter((r) => r.status === 'urgent')
   const soon = results.filter((r) => r.status === 'soon')
   if (urgent.length === 0 && soon.length === 0) {

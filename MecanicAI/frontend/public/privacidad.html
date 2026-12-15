@@ -21,7 +21,7 @@
 
     <main>
       <h1>Política de privacidad</h1>
-      <p class="updated">Última actualización: 16 de noviembre de 2026</p>
+      <p class="updated">Última actualización: 15 de diciembre de 2026</p>
 
       <div class="summary">
         <p><strong>En resumen:</strong></p>
@@ -41,7 +41,7 @@
         <li><strong>Correo de contacto:</strong> <a href="mailto:contact.support@mecanicai.es">contact.support@mecanicai.es</a></li>
       </ul>
       <p>MecanicAI es un asistente con inteligencia artificial que responde dudas de mecánica sobre el coche que eliges
-        (marca, modelo, año y motorización). Puedes usarlo como invitado o iniciando sesión con tu cuenta de Google.</p>
+        (marca, modelo, año, motorización y kilómetros actuales). Puedes usarlo como invitado o iniciando sesión con tu cuenta de Google.</p>
 
       <h2>2. Qué datos tratamos</h2>
 
@@ -51,7 +51,9 @@
           de perfil (ámbitos <code>openid</code>, <code>email</code> y <code>profile</code>). No tenemos acceso a tu
           contraseña ni a ningún otro dato de tu cuenta de Google (correos, contactos, archivos…).</li>
         <li><strong>Tu garaje:</strong> los coches que guardas, hasta 5 (marca, modelo, año, motorización,
-          combustible y potencia y, solo si decides indicarla, la matrícula). La matrícula es opcional: sirve para
+          combustible, potencia, kilómetros actuales y, solo si decides indicarla, la matrícula).
+          Puedes corregir los kilómetros en el garaje. Una reparación o un informe solo actualiza la lectura si es mayor
+          o aún no hay ninguna. La matrícula es opcional: sirve para
           distinguir tus coches y aparece en el PDF de tu Historial de reparaciones, que se genera en tu navegador. No se
           envía a la IA y se borra al borrar el coche o la cuenta.</li>
         <li><strong>Tus consultas:</strong> las preguntas que escribes y las respuestas de la IA, con su fecha. Se
@@ -59,7 +61,8 @@
         <li><strong>Consultas que compartes:</strong> si pulsas «Compartir» en una consulta, creamos un enlace con un
           código al azar y guardamos ese código, hasta qué mensaje se comparte y cuándo caduca. Quien tenga el enlace
           puede leer esa consulta (el coche, tus preguntas y las respuestas) sin iniciar sesión; no ve tu nombre, tu
-          correo ni la matrícula. Una consulta solo se comparte si tú lo pides.</li>
+          correo ni la matrícula. La ficha pública omite el kilometraje, aunque los mensajes pueden mencionarlo.
+          Una consulta solo se comparte si tú lo pides.</li>
         <li><strong>Tus informes médicos:</strong> el último informe de cada coche (kilómetros, cuándo se le hizo cada
           mantenimiento y la fecha del informe). Se borra al borrar el coche o la cuenta.</li>
         <li><strong>Tu Historial de reparaciones:</strong> hasta 30 reparaciones entre todos tus coches (fecha,
@@ -86,7 +89,7 @@
       <h3>Si usas el modo invitado</h3>
       <ul>
         <li>Tus coches, sus consultas, tu Historial de reparaciones y tu cesta se guardan <strong>solo en tu navegador</strong>, en el almacenamiento de la
-          pestaña, y <strong>se borran al cerrarla</strong>. Se envían a nuestro servidor en cada pregunta para generar
+          pestaña, y <strong>se borran al cerrarla</strong>. En cada pregunta enviamos al servidor los mensajes y los datos del coche, incluidos los kilómetros, para generar
           la respuesta, pero no se guardan en él (las reparaciones, la cesta y la matrícula no se envían nunca). Si inicias sesión con Google,
           pasan a tu cuenta.</li>
         <li>Si pulsas «Compartir» en una consulta, se abre WhatsApp con el texto de la consulta ya escrito para que
@@ -102,8 +105,8 @@
       <h3>En todos los casos</h3>
       <ul>
         <li><strong>Informe médico:</strong> para preparar el informe enviamos los datos del coche (marca, modelo, año
-          y motorización) a Google Gemini para consultar su plan de mantenimiento. Los kilómetros y las fechas de
-          mantenimiento nunca se envían a Google.</li>
+          y motorización) a Google Gemini para consultar su plan de mantenimiento. Para obtener ese plan omitimos los kilómetros y las fechas de
+          mantenimiento. En el chat sí enviamos los kilómetros actuales para adaptar los consejos al uso del coche.</li>
         <li><strong>Registros del servidor:</strong> dirección IP, fecha y hora, página solicitada y tipo de navegador.
           Son necesarios para que la web funcione y para detectar abusos o errores.</li>
         <li><strong>Dictado por voz:</strong> si usas el micrófono, el reconocimiento de voz lo hace tu navegador (por
@@ -172,7 +175,8 @@
       <h2>5. Con quién compartimos datos</h2>
       <ul>
         <li><strong>Google (API de Gemini)</strong>, que genera las respuestas de la IA. Le enviamos tu pregunta, los
-          mensajes recientes de esa consulta y los datos del coche (marca, modelo, año y motorización); nunca tu nombre,
+          mensajes recientes de esa consulta y los datos del coche (marca, modelo, año, motorización y kilómetros actuales).
+          No añadimos tu nombre,
           tu correo ni la matrícula. Actúa como encargado
           del tratamiento: para quienes ofrecemos el servicio desde el Espacio Económico Europeo, Google no usa este
           contenido para mejorar sus productos y solo lo conserva durante un tiempo limitado para detectar usos

@@ -43,7 +43,7 @@ export function formatPlate(plate: string): string {
 export function toSpec(vehicle: VehicleSpec): VehicleSpec {
   const { brandId, brand, modelId, model, year, engine, fuel, powerCv, plate } = vehicle
   // Los coches de invitado guardados antes de que existiera la matrícula no la traen
-  return { brandId, brand, modelId, model, year, engine, fuel, powerCv, plate: plate ?? null }
+  return { brandId, brand, modelId, model, year, engine, fuel, powerCv, plate: plate ?? null, currentKm: vehicle.currentKm ?? null }
 }
 
 /** Los datos del coche que hacen falta para consultar a la IA: la matrícula no sale del garaje. */

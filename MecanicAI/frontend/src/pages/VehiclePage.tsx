@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { useSession } from '../context/session.ts'
 import { useBasket } from '../features/basket/useBasket.ts'
+import { VehicleMileage } from '../features/garage/VehicleMileage.tsx'
 import { CarPlate } from '../features/garage/CarPlate.tsx'
 import { countFiles, KIND_INFO, countdown, nextExpiry } from '../features/documents/documents.ts'
 import { useDocuments } from '../features/documents/useDocuments.ts'
@@ -44,6 +45,7 @@ export function VehiclePage() {
       </header>
 
       <CarPlate vehicle={vehicle} size="lg" />
+      <VehicleMileage key={vehicle.id} vehicle={vehicle} />
 
       <nav className="hub" aria-label={`Opciones del ${vehicle.brand} ${vehicle.model}`}>
         <HubCard

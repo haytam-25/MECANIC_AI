@@ -91,10 +91,11 @@ function buildRepairPdf(vehicle: VehicleSpec, repairs: Repair[], plan: Maintenan
   const facts: [string, string][] = [
     ['Reparaciones', String(repairs.length)],
     ['Gasto total', formatPrice(total)],
-    ['Últimos km', formatKm(Math.max(...repairs.map((r) => r.km)))],
+    ['Máx. en reparaciones', formatKm(Math.max(...repairs.map((r) => r.km)))],
     ['Periodo', oldest.date === repairs[0].date ? formatDate(oldest.date) : `${formatDate(oldest.date)} – ${formatDate(repairs[0].date)}`],
   ]
-  const boxTop = 59
+  if (vehicle.currentKm != null) doc.text(`Kilómetros actuales: ${formatKm(vehicle.currentKm)}`, MARGIN, 58)
+  const boxTop = 62
   const boxHeight = 16
   const cell = (right - MARGIN) / facts.length
   doc.setDrawColor(LINE)

@@ -57,6 +57,7 @@ public class VehicleService {
 			known = sameCar.stream().filter(existing -> existing.getPlate() == null).findFirst();
 			known.ifPresent(existing -> existing.setPlate(spec.plate()));
 		}
+		known.ifPresent(existing -> existing.recordReading(spec.currentKm()));
 		return known.orElseGet(() -> {
 			int max = props.limits().maxVehicles();
 			if (garage.size() >= max) {
@@ -71,6 +72,14 @@ public class VehicleService {
 	public Vehicle require(UUID userId, UUID vehicleId) {
 		return vehicles.findByIdAndUserId(vehicleId, userId)
 			.orElseThrow(() -> AppException.notFound("Vehículo no encontrado"));
+	}
+
+	@Transactional
+	public VehicleDto updateKilometers(UUID userId, UUID vehicleId, int km) {
+		users.lock(userId);
+		Vehicle vehicle = require(userId, vehicleId);
+		vehicle.correctReading(km);
+		return VehicleDto.from(vehicle);
 	}
 
 	/** Borra el vehículo y, en cascada, sus consultas, su informe médico, sus reparaciones, su cesta y su documentación. */

@@ -16,7 +16,7 @@ class EngineParsingTest {
 	private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
 	@Test
-	void cleansDeduplicatesAndSortsWhatTheAiReturns() {
+	void cleansAndDeduplicatesWithoutChangingRelevanceOrder() {
 		String json = """
 				{"engines": [
 				  {"name": "2.0 TDI", "fuel": "Diésel", "powerCv": 150},
@@ -29,8 +29,8 @@ class EngineParsingTest {
 
 		List<EngineOption> engines = parse(json);
 
-		assertThat(engines).containsExactly(new EngineOption("1.4 TSI", Fuel.GASOLINA, 125, null),
-				new EngineOption("1.6 TDI", Fuel.DIESEL, 115, null), new EngineOption("2.0 TDI", Fuel.DIESEL, 150, null),
+		assertThat(engines).containsExactly(new EngineOption("2.0 TDI", Fuel.DIESEL, 150, null),
+				new EngineOption("1.6 TDI", Fuel.DIESEL, 115, null), new EngineOption("1.4 TSI", Fuel.GASOLINA, 125, null),
 				new EngineOption("1.4 TSI ACT", Fuel.HIBRIDO_ENCHUFABLE, null, null));
 	}
 
@@ -66,14 +66,25 @@ class EngineParsingTest {
 				  {"name": "118i", "fuel": "GASOLINA", "powerCv": 136, "code": "un código larguísimo que no es un código"}
 				]}""";
 
-		assertThat(parse(json)).containsExactly(
+		assertThat(parse(json)).containsExactlyInAnyOrder(
 				new EngineOption("118i", Fuel.GASOLINA, 136, null), new EngineOption("2.0 TDI", Fuel.DIESEL, 140, "BKD"),
 				new EngineOption("320d", Fuel.DIESEL, 163, "N47"), new EngineOption("320d", Fuel.DIESEL, 163, "M47"),
 				new EngineOption("330d", Fuel.DIESEL, 231, "M57"), new EngineOption("eDrive40", Fuel.ELECTRICO, 340, null));
 	}
 
 	@Test
-	void detailedBrandsAllowLongerLists() {
+	void normalizesOldCacheDisplacementsBeforeDeduplication() {
+		String json = """
+				[
+				  {"name":"1900cm3 TDI","fuel":"DIESEL","powerCv":105},
+				  {"name":"1896 cm³ TDI","fuel":"DIESEL","powerCv":105},
+				  {"name":"1998 cc","fuel":"GASOLINA","powerCv":150}
+				]""";
+		assertThat(parse(json)).extracting(EngineOption::name).containsExactly("1.9 TDI", "2.0");
+	}
+
+	@Test
+	void limitsSuggestionsToSix() {
 		StringBuilder json = new StringBuilder("{\"engines\": [");
 		for (int i = 0; i < 45; i++) {
 			json.append(i == 0 ? "" : ",").append("{\"name\":\"v").append(i).append("\",\"fuel\":\"DIESEL\",\"powerCv\":")
@@ -81,21 +92,10 @@ class EngineParsingTest {
 		}
 		json.append("]}");
 
-		assertThat(parse(json.toString())).hasSize(20);
+		assertThat(parse(json.toString())).extracting(EngineOption::name).containsExactly("v0", "v1", "v2", "v3", "v4", "v5");
 		assertThat(EngineSuggestionService.parse(jsonMapper, json.toString(), 40)).hasSize(40);
 	}
 
-	@Test
-	void bmwVolkswagenAndAudiAskForEngineCodes() throws Exception {
-		CatalogService catalog = new CatalogService(jsonMapper, com.mecanicai.TestProps.defaults());
-		assertThat(EngineSuggestionService.DETAILED_BRANDS).allSatisfy(id -> assertThat(catalog.brand(id)).isPresent());
-
-		CatalogService.Brand bmw = catalog.brand("bmw").orElseThrow();
-		String prompt = EngineSuggestionService.detailedPrompt(bmw, bmw.modelsById().get("serie-3"), 2005);
-		assertThat(prompt).contains("BMW Serie 3 del año 2005", "330d", "M57", "\"code\"").doesNotContain("%");
-	}
-
-	/** Como en producción con las marcas normales (como mucho {@link EngineSuggestionService#MAX_ENGINES}). */
 	private List<EngineOption> parse(String json) {
 		return EngineSuggestionService.parse(jsonMapper, json, EngineSuggestionService.MAX_ENGINES);
 	}

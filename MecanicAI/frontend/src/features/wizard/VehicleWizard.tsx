@@ -8,15 +8,15 @@ import { BrandStep } from './BrandStep.tsx'
 import { EngineStep, type EngineChoice } from './EngineStep.tsx'
 import { ModelStep } from './ModelStep.tsx'
 import { Loading } from './parts.tsx'
-import { PlateStep } from './PlateStep.tsx'
+import { VehicleDetailsStep } from './VehicleDetailsStep.tsx'
 import { ALL_YEARS, type PickedBrand, type PickedModel } from './selection.ts'
 import { YearStep } from './YearStep.tsx'
 import './wizard.css'
 
-const STEPS = ['Marca', 'Modelo', 'Año', 'Motor'] as const
+const STEPS = ['Marca', 'Modelo', 'Año', 'Motor', 'Datos'] as const
 
-/** Tras los 4 pasos se pregunta la matrícula, que es opcional y no tiene tuerca propia en la barra de pasos. */
-const PLATE_STEP = STEPS.length
+/** Último paso con matrícula y kilómetros. */
+const DETAILS_STEP = STEPS.length - 1
 
 interface VehicleWizardProps {
   /** Se llama con el coche completo; puede ser asíncrono (guardarlo en el garaje y abrirlo). */
@@ -29,7 +29,7 @@ interface VehicleWizardProps {
   presetModelId?: string | null
 }
 
-/** Asistente de 4 pasos para elegir el coche: marca → modelo → año → motorización y, al final, la matrícula (opcional). */
+/** Asistente de 5 pasos para elegir el coche: marca → modelo → año → motorización y, al final, los kilómetros y la matrícula opcional. */
 export function VehicleWizard({ onComplete, presetBrandId = null, presetModelId = null }: VehicleWizardProps) {
   const [step, setStep] = useState(0)
   const [brand, setBrand] = useState<PickedBrand | null>(null)
@@ -72,11 +72,11 @@ export function VehicleWizard({ onComplete, presetBrandId = null, presetModelId 
     if (top < 0) topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [step])
 
-  const finish = async (plate: string | null) => {
+  const finish = async (plate: string | null, currentKm: number) => {
     if (!brand || !model || year === null || !engine) return
     setSaving(true)
     try {
-      await onComplete({ brandId: brand.id, brand: brand.name, modelId: model.id, model: model.name, year, ...engine, plate })
+      await onComplete({ brandId: brand.id, brand: brand.name, modelId: model.id, model: model.name, year, ...engine, plate, currentKm })
     } finally {
       setSaving(false)
     }
@@ -86,7 +86,7 @@ export function VehicleWizard({ onComplete, presetBrandId = null, presetModelId 
     brand?.name ?? null,
     model?.name ?? null,
     year ? String(year) : null,
-    step === PLATE_STEP && engine ? engineLabel(engine) : null,
+    step === DETAILS_STEP && engine ? engineLabel(engine) : null,
   ]
 
   return (
@@ -101,7 +101,7 @@ export function VehicleWizard({ onComplete, presetBrandId = null, presetModelId 
               <button
                 type="button"
                 className="stepper__nut"
-                disabled={!reachable}
+                disabled={!reachable || saving}
                 onClick={() => setStep(i)}
                 aria-current={i === step ? 'step' : undefined}
                 aria-label={`Paso ${i + 1}: ${label}${values[i] ? ` (${values[i]})` : ''}`}
@@ -157,16 +157,16 @@ export function VehicleWizard({ onComplete, presetBrandId = null, presetModelId 
           onBack={() => setStep(2)}
           onPick={(e) => {
             setEngine(e)
-            setStep(PLATE_STEP)
+            setStep(DETAILS_STEP)
           }}
         />
       )}
-      {step === PLATE_STEP && brand && model && year !== null && (
-        <PlateStep
+      {step === DETAILS_STEP && brand && model && year !== null && (
+        <VehicleDetailsStep
           carName={`${brand.name} ${model.name} de ${year}`}
           saving={saving}
           onBack={() => setStep(3)}
-          onSubmit={(plate) => void finish(plate)}
+          onSubmit={finish}
         />
       )}
     </section>

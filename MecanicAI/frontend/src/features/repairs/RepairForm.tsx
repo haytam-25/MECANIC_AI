@@ -275,6 +275,9 @@ function WhenStep({ draft, today, others, errors, onChange }: FieldsStepProps & 
             />
             <span className="unit-input__unit">km</span>
           </span>
+          <p className="small muted">
+            Puedes registrar una reparación antigua. Solo se actualizarán los kilómetros del coche si la cifra es mayor.
+          </p>
           {last && (
             <p className="small muted">
               Última reparación apuntada: {formatKm(last.km)} el {formatDate(last.date)}.

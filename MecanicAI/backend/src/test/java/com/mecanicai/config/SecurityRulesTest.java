@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -128,6 +129,25 @@ class SecurityRulesTest {
 		mvc.perform(get("/api/vehicles"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
+	void vehicleMileageRequiresOwnerSessionAndValidInteger() throws Exception {
+		var owner = UUID.randomUUID();
+		var car = UUID.randomUUID();
+		String url = "/api/vehicles/" + car + "/kilometers";
+		mvc.perform(patch(url).header(CsrfHeaderFilter.HEADER, "1")).andExpect(status().isUnauthorized());
+		for (String value : List.of("null", "-1", "2000001", "1.5")) {
+			mvc.perform(patch(url).cookie(session(owner)).header(CsrfHeaderFilter.HEADER, "1")
+				.contentType("application/json").content("{\"currentKm\":" + value + "}"))
+				.andExpect(status().isBadRequest());
+		}
+		mvc.perform(patch(url).cookie(session(owner)).header(CsrfHeaderFilter.HEADER, "1")
+			.contentType("application/json").content("{\"currentKm\":0}")).andExpect(status().isOk());
+		then(vehicles).should().updateKilometers(owner, car, 0);
+		mvc.perform(post("/api/vehicles").cookie(session(owner)).header(CsrfHeaderFilter.HEADER, "1")
+			.contentType("application/json").content("{\"brand\":\"Seat\",\"model\":\"Ibiza\",\"year\":2010}"))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 	}
 
 	@Test

@@ -95,7 +95,7 @@ export function SharedChatPage() {
 }
 
 function SharedChat({ chat }: { chat: SharedConversation }) {
-  const vehicle = { ...chat.vehicle, plate: null }
+  const vehicle = { ...chat.vehicle, plate: null, currentKm: null }
   const { brandId, modelId } = chat.vehicle
   // Abre el asistente con el mismo coche ya elegido (ver HomePage)
   const askHref =

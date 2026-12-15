@@ -11,6 +11,8 @@ import {
   fetchMe,
   fetchVehicles,
   importConversation,
+  importGuestVehicle,
+  patchKilometers,
   logout as apiLogout,
 } from '../api/endpoints.ts'
 import { ApiError } from '../api/http.ts'
@@ -82,7 +84,7 @@ async function importGuestGarage(garage: GuestGarage): Promise<ImportResult> {
     let accountId: string | null = null
     try {
       if (chats.length === 0) {
-        accountId = (await createVehicle(toSpec(vehicle))).id
+        accountId = (await importGuestVehicle(toSpec(vehicle))).id
       } else {
         for (const chat of chats) {
           accountId = (await importConversation(toSpec(vehicle), chat.messages.slice(-MAX_IMPORT_MESSAGES))).vehicle.id
@@ -203,10 +205,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const plate = spec.plate ?? null
       const sameCar = guestGarage.vehicles.filter((v) => vehicleKey(v) === vehicleKey(spec))
       const known = sameCar.find((v) => (v.plate ?? null) === plate) ?? (plate === null ? sameCar[0] : undefined)
-      if (known) return known
-      const unplated = sameCar.find((v) => !v.plate)
+      const unplated = known ?? sameCar.find((v) => !v.plate)
       if (unplated) {
-        const vehicle = { ...unplated, plate }
+        const vehicle = {
+          ...unplated,
+          plate: unplated.plate ?? plate,
+          currentKm: spec.currentKm == null ? unplated.currentKm : Math.max(spec.currentKm, unplated.currentKm ?? 0),
+        }
         setGuestGarage((g) => ({ ...g, vehicles: g.vehicles.map((v) => (v.id === vehicle.id ? vehicle : v)) }))
         return vehicle
       }
@@ -218,6 +223,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [authenticated, guestGarage.vehicles, me?.features.maxVehicles, refreshLists],
   )
+
+  const applyReading = useCallback((id: string, km: number, correction: boolean) => {
+    const apply = (v: Vehicle) =>
+      v.id === id && (correction || v.currentKm == null || km > v.currentKm) ? { ...v, currentKm: km } : v
+    if (authenticated) {
+      setAccountVehicles((cars) => cars.map(apply))
+      setAccountConversations((list) => list.map((c) => ({ ...c, vehicle: apply(c.vehicle) })))
+    } else {
+      setGuestGarage((garage) => ({ ...garage, vehicles: garage.vehicles.map(apply) }))
+    }
+  }, [authenticated])
+
+  const recordReading = useCallback((id: string, km: number) => applyReading(id, km, false), [applyReading])
+  const updateKilometers = useCallback(async (id: string, km: number) => {
+    if (authenticated) await patchKilometers(id, km)
+    applyReading(id, km, true)
+  }, [authenticated, applyReading])
 
   const removeVehicle = useCallback(
     async (id: string) => {
@@ -349,6 +371,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshMe,
       refreshLists,
       addVehicle,
+      updateKilometers,
+      recordReading,
       removeVehicle,
       removeConversation,
       guestConversation,
@@ -376,6 +400,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshMe,
       refreshLists,
       addVehicle,
+      updateKilometers,
+      recordReading,
       removeVehicle,
       removeConversation,
       guestConversation,

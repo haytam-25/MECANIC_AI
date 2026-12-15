@@ -48,6 +48,9 @@ public class Vehicle {
 
 	private String plate;
 
+	@Column(name = "current_km")
+	private Integer currentKm;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -65,11 +68,22 @@ public class Vehicle {
 		this.fuel = spec.fuel();
 		this.powerCv = spec.powerCv();
 		this.plate = spec.plate();
+		this.currentKm = spec.currentKm();
 		this.createdAt = Instant.now();
 	}
 
 	public VehicleSpec toSpec() {
-		return new VehicleSpec(brandId, brand, modelId, model, year, engine, fuel, powerCv, plate);
+		return new VehicleSpec(brandId, brand, modelId, model, year, engine, fuel, powerCv, plate, currentKm);
+	}
+
+	public void recordReading(Integer km) {
+		if (km != null && (currentKm == null || km > currentKm)) {
+			currentKm = km;
+		}
+	}
+
+	void correctReading(int km) {
+		currentKm = km;
 	}
 
 	public String getPlate() {

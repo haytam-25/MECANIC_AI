@@ -60,9 +60,12 @@ export function fetchEngines(brandId: string, modelId: string, year: number): Pr
   const key = `${brandId}/${modelId}/${year}`
   let promise = engineCache.get(key)
   if (!promise) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 30_000)
     const loading = api<EngineSuggestions>(
       `/api/catalog/engines?brand=${encodeURIComponent(brandId)}&model=${encodeURIComponent(modelId)}&year=${year}`,
-    )
+      { signal: controller.signal },
+    ).finally(() => clearTimeout(timer))
     engineCache.set(key, loading)
     // Si la IA no respondió (lista vacía o error), la próxima vez se vuelve a preguntar
     loading.then(
@@ -82,7 +85,7 @@ export async function fetchMaintenancePlan(vehicle: VehicleSpec): Promise<Mainte
   const key = vehicleKey(vehicle)
   const known = planCache.get(key)
   if (known) return known
-  const plan = await api<MaintenancePlan>('/api/maintenance/plan', { method: 'POST', body: toAiSpec(vehicle) })
+  const plan = await api<MaintenancePlan>('/api/maintenance/plan', { method: 'POST', body: { ...toAiSpec(vehicle), currentKm: null } })
   if (plan.source === 'ai' || plan.source === 'cache') planCache.set(key, plan)
   return plan
 }
@@ -112,6 +115,9 @@ export const removeBoughtItems = (ids: string[]) => api<void>('/api/basket/bough
 // Garaje
 export const fetchVehicles = () => api<Vehicle[]>('/api/vehicles')
 export const createVehicle = (spec: VehicleSpec) => api<Vehicle>('/api/vehicles', { method: 'POST', body: spec })
+export const importGuestVehicle = (spec: VehicleSpec) => api<Vehicle>('/api/vehicles/import', { method: 'POST', body: spec })
+export const patchKilometers = (id: string, currentKm: number) =>
+  api<Vehicle>(`/api/vehicles/${id}/kilometers`, { method: 'PATCH', body: { currentKm } })
 export const deleteVehicle = (id: string) => api<void>(`/api/vehicles/${id}`, { method: 'DELETE' })
 
 // Conversaciones

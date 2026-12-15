@@ -68,14 +68,14 @@
   {"name": "Ebro", "models": {
     "s400": "2025-", "s700": "2024-", "s800": "2024-"
   }},
-  {"name": "Fiat", "models": {
+  {"name": "Fiat", "popular": true, "models": {
     "124 Spider": "2016-2020", "500": "2007-", "500L": "2012-2022", "500X": "2014-2024", "600": "2023-",
     "Brava": "1995-2001", "Bravo": "1995-2001,2007-2014", "Croma": "2005-2011", "Doblò": "2000-",
     "Ducato": "1990-", "Fiorino / Qubo": "2008-2024", "Freemont": "2011-2016", "Fullback": "2016-2019",
     "Grande Panda": "2025-", "Idea": "2003-2012", "Marea": "1996-2003", "Multipla": "1998-2010",
     "Palio / Palio Weekend": "1997-2004", "Panda": "1986-", "Punto / Grande Punto": "1993-2018",
-    "Scudo": "1995-", "Sedici": "2006-2014", "Seicento": "1998-2010", "Stilo": "2001-2008",
-    "Talento": "2016-2020", "Tipo": "1988-1995,2016-", "Ulysse": "1994-2010", "Uno": "1983-1995"
+    "Scudo": "1995-2016,2022-", "Sedici": "2006-2014", "Seicento": "1998-2010", "Stilo": "2001-2008",
+    "Talento": "2016-2021", "Tipo": "1988-1995,2016-", "Ulysse": "1994-2010", "Uno": "1983-1995"
   }},
   {"name": "Ford", "popular": true, "models": {
     "B-Max": "2012-2017", "C-Max / Grand C-Max": "2003-2019", "Capri": "2024-", "Cougar": "1998-2002",

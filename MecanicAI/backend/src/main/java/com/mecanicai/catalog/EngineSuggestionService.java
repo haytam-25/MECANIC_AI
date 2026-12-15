@@ -1,14 +1,11 @@
 package com.mecanicai.catalog;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -33,24 +30,15 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Sugiere las motorizaciones de un modelo y año concretos preguntando a la IA. El resultado se guarda en
- * {@code engine_cache}, así que cada combinación marca/modelo/año solo se consulta una vez.
- * <p>
- * Para las marcas de {@link #DETAILED_BRANDS} la búsqueda es más precisa: se piden todas las versiones con su
- * denominación exacta (p. ej. "330d" en BMW) y el código de motor que conocen los mecánicos (p. ej. "M57").
- */
+/** Consulta el catálogo local o, para las demás marcas, la caché persistente y la IA. */
 @Service
 public class EngineSuggestionService {
 
 	private static final Logger log = LoggerFactory.getLogger(EngineSuggestionService.class);
 
-	static final int MAX_ENGINES = 20;
+	static final int MAX_ENGINES = 6;
 
-	/** Marcas muy conocidas por sus códigos de motor, en las que se pide la lista completa con códigos. */
-	static final Set<String> DETAILED_BRANDS = Set.of("bmw", "volkswagen", "audi");
-
-	private static final int MAX_DETAILED_ENGINES = 40;
+	private static final Pattern DISPLACEMENT = Pattern.compile("(?i)\\b(\\d{3,4})\\s*(?:cm[³3]|cc)(?![a-z])");
 
 	private static final int MAX_CODE_LENGTH = 25;
 
@@ -66,14 +54,8 @@ public class EngineSuggestionService {
 
 	private static final Map<String, Object> POWER = Map.of("type", "integer", "description", "Potencia en CV");
 
-	private static final Map<String, Object> CODE = Map.of("type", "string",
-			"description", "Código de motor, p. ej. M57, N47, B47, BKD, CFFB o EA888. Vacío si no se sabe");
-
 	private static final Map<String, Object> SCHEMA = schema(
 			Map.of("name", NAME, "fuel", FUEL, "powerCv", POWER));
-
-	private static final Map<String, Object> DETAILED_SCHEMA = schema(
-			Map.of("name", NAME, "fuel", FUEL, "powerCv", POWER, "code", CODE));
 
 	private static Map<String, Object> schema(Map<String, Object> properties) {
 		return Map.of("type", "object",
@@ -86,15 +68,17 @@ public class EngineSuggestionService {
 				"required", List.of("engines"));
 	}
 
-	/** {@code code}: código de motor (solo en las marcas de {@link #DETAILED_BRANDS}), o null. */
+	/** {@code code}: código de motor del catálogo de Audi, BMW o Volkswagen, o null. */
 	public record EngineOption(String name, Fuel fuel, Integer powerCv, String code) {
 	}
 
-	/** {@code source}: cache | ai | demo | limited (demasiadas consultas) | unavailable (la IA falló). */
+	/** {@code source}: catalog | cache | ai | demo | limited (demasiadas consultas) | unavailable (la IA falló). */
 	public record EngineSuggestions(List<EngineOption> engines, String source) {
 	}
 
 	private final CatalogService catalog;
+
+	private final LocalEngineCatalog local;
 
 	private final AiClient ai;
 
@@ -110,8 +94,9 @@ public class EngineSuggestionService {
 	private final Map<String, CompletableFuture<EngineSuggestions>> inFlight = new ConcurrentHashMap<>();
 
 	public EngineSuggestionService(CatalogService catalog, AiClient ai, LookupQuota quota, JdbcClient jdbc,
-			JsonMapper jsonMapper, AppProperties props) {
+			JsonMapper jsonMapper, AppProperties props, LocalEngineCatalog local) {
 		this.catalog = catalog;
+		this.local = local;
 		this.ai = ai;
 		this.quota = quota;
 		this.jdbc = jdbc;
@@ -126,6 +111,10 @@ public class EngineSuggestionService {
 			throw AppException.badRequest("INVALID_YEAR", "Ese año no está disponible para el " + model.name());
 		}
 
+		if (local.covers(brandId)) {
+			return new EngineSuggestions(local.options(brandId, modelId, year), "catalog");
+		}
+
 		Optional<String> cached = jdbc
 			.sql("SELECT engines_json FROM engine_cache WHERE brand_id = :brand AND model_id = :model AND model_year = :year")
 			.param("brand", brand.id())
@@ -133,10 +122,8 @@ public class EngineSuggestionService {
 			.param("year", year)
 			.query(String.class)
 			.optional();
-		boolean detailed = DETAILED_BRANDS.contains(brand.id());
-		int maxEngines = detailed ? MAX_DETAILED_ENGINES : MAX_ENGINES;
 		if (cached.isPresent()) {
-			return new EngineSuggestions(parse(jsonMapper, cached.get(), maxEngines), "cache");
+			return new EngineSuggestions(withoutCodes(parse(jsonMapper, cached.get(), MAX_ENGINES)), "cache");
 		}
 
 		Optional<Ticket> acquired = quota.acquire("engines", clientKey);
@@ -155,7 +142,7 @@ public class EngineSuggestionService {
 			return running.exceptionally(ex -> new EngineSuggestions(List.of(), "unavailable")).join();
 		}
 		try {
-			EngineSuggestions result = askAi(brand, model, year, detailed, maxEngines, ticket);
+			EngineSuggestions result = askAi(brand, model, year, ticket);
 			mine.complete(result);
 			return result;
 		}
@@ -168,13 +155,11 @@ public class EngineSuggestionService {
 		}
 	}
 
-	private EngineSuggestions askAi(Brand brand, Model model, int year, boolean detailed, int maxEngines,
-			Ticket ticket) {
+	private EngineSuggestions askAi(Brand brand, Model model, int year, Ticket ticket) {
 		try {
 			String json = ai.generateJson(new AiJsonRequest(settings.models(), settings.thinkingLevel(), SYSTEM_PROMPT,
-					detailed ? detailedPrompt(brand, model, year) : prompt(brand, model, year),
-					detailed ? DETAILED_SCHEMA : SCHEMA, settings.timeout()));
-			List<EngineOption> engines = parse(jsonMapper, json, maxEngines);
+					prompt(brand, model, year), SCHEMA, settings.timeout()));
+			List<EngineOption> engines = withoutCodes(parse(jsonMapper, json, MAX_ENGINES));
 			if (ai.isDemo()) {
 				return new EngineSuggestions(engines, "demo");
 			}
@@ -193,9 +178,10 @@ public class EngineSuggestionService {
 
 	private static String prompt(Brand brand, Model model, int year) {
 		return """
-				Enumera las motorizaciones que se vendieron en España del %s %s del año %d.
-				- Incluye cada combinación distinta de motor y potencia: gasolina, diésel, híbridos, híbridos \
-				enchufables, eléctricos, GLP o GNC.
+				Selecciona las motorizaciones más habituales en España del %s %s del año %d.
+				- Ordénalas de más a menos frecuente. Prioriza las versiones conocidas de esa generación.
+				- Evita duplicar acabados o potencias casi iguales. Incluye distintos combustibles si son habituales.
+				- Usa el nombre comercial, nunca la cilindrada en cm³ o cc.
 				- "name": denominación comercial habitual del motor, SIN la potencia (ej.: "1.6 TDI", \
 				"1.2 PureTech", "1.5 dCi", "2.0 TFSI", "E-Tech Full Hybrid", "Eléctrico 58 kWh").
 				- "powerCv": potencia en CV.
@@ -203,48 +189,7 @@ public class EngineSuggestionService {
 				No inventes versiones.""".formatted(brand.name(), model.name(), year, MAX_ENGINES);
 	}
 
-	/** BMW, Volkswagen y Audi: todas las versiones, con su denominación exacta y su código de motor. */
-	static String detailedPrompt(Brand brand, Model model, int year) {
-		String naming = switch (brand.id()) {
-			case "bmw" -> """
-					- "name": denominación de la versión tal como la usa BMW, SIN la potencia (ej.: "116d", "118i", \
-					"320d", "330d", "330e", "M340i", "M3", "M3 Competition"). En los X, Z e i usa su nomenclatura \
-					(ej.: "sDrive18d", "xDrive30d", "sDrive20i", "eDrive40", "xDrive50"). No repitas una versión solo \
-					porque exista también con tracción xDrive, salvo que cambie el motor o la potencia.
-					- "code": familia de motor tal como la conocen los mecánicos (ej.: M57, N47, B47, N57, B57, M54, \
-					N52, N54, N55, B48, B58, S54, S55, S58). Si es una evolución conocida puedes indicarla \
-					(ej.: "M57N2", "N47 (N47D20)"). Ten en cuenta el año: el 330d de 2005 lleva M57 y el de 2010 N57.""";
-			case "audi" -> """
-					- "name": cilindrada y tecnología del motor, SIN la potencia (ej.: "1.9 TDI", "2.0 TDI", \
-					"1.8 T", "2.0 TFSI", "3.0 TDI", "4.2 FSI"). Desde 2017 Audi usa nombres numéricos: en ese caso pon \
-					el número seguido de la cilindrada (ej.: "35 TFSI 1.5", "40 TDI 2.0", "50 TDI 3.0"). Incluye las \
-					versiones deportivas (S3, RS3, S4, RS6...) con su motor (ej.: "S3 2.0 TFSI", "RS3 2.5 TFSI").
-					- "code": código de letras del motor que usan los talleres (ej.: AWX, BKD, BRE, CAGA, CJCA, DETA); \
-					si esa versión usa varios códigos, pon como máximo dos separados por " / ". Si no conoces el código \
-					de letras con seguridad, pon la familia (ej.: EA189, EA288, EA888, EA211, EA113, EA897).""";
-			default -> """
-					- "name": cilindrada y tecnología del motor, SIN la potencia (ej.: "1.9 TDI", "2.0 TDI", \
-					"1.4 TSI", "2.0 TSI", "1.6 FSI", "1.8 T", "eHybrid", "GTI 2.0 TSI", "R 2.0 TSI", "Eléctrico 77 kWh").
-					- "code": código de letras del motor que usan los talleres (ej.: ALH, ASZ, AUM, BKD, BXE, CAYC, \
-					CZCA, DFGA); si esa versión usa varios códigos, pon como máximo dos separados por " / ". Si no \
-					conoces el código de letras con seguridad, pon la familia (ej.: EA189, EA288, EA888, EA211, EA111).""";
-		};
-		return """
-				Enumera TODAS las motorizaciones que se vendieron en España del %s %s del año %d.
-				- Incluye cada combinación distinta de motor y potencia: gasolina, diésel, híbridos, híbridos \
-				enchufables, eléctricos y versiones deportivas.
-				%s
-				- Si ese año se vendían a la vez dos generaciones o carrocerías con motores distintos, añade al final \
-				del nombre su código entre paréntesis en TODAS las entradas (ej.: "320d (E46)" y "320d (E90)", \
-				"118i (E87)" y "118i (F20)", "2.0 TDI (B7)" y "2.0 TDI (B8)"). Si solo hay una, no lo pongas.
-				- En los eléctricos "code" puede ir vacío.
-				- "powerCv": potencia en CV.
-				- Máximo %d entradas. Si no conoces con seguridad ese modelo y año, devuelve una lista vacía. \
-				No inventes versiones ni códigos: si dudas de un código, déjalo vacío.""".formatted(brand.name(),
-				model.name(), year, naming, MAX_DETAILED_ENGINES);
-	}
-
-	/** Valida y limpia lo que devuelve la IA: descarta basura, quita duplicados, ordena y se queda con {@code maxEngines}. */
+	/** Valida y limpia lo que devuelve la IA: conserva el orden de relevancia y limita a {@code maxEngines}. */
 	static List<EngineOption> parse(JsonMapper jsonMapper, String json, int maxEngines) {
 		JsonNode root = jsonMapper.readTree(json);
 		JsonNode items = root.isArray() ? root : root.path("engines");
@@ -264,6 +209,11 @@ public class EngineSuggestionService {
 					name = withoutPower;
 				}
 			}
+			// Algunas respuestas antiguas de la caché traen la cilindrada en centímetros cúbicos.
+			name = DISPLACEMENT.matcher(name).replaceAll(match -> {
+				int cc = Integer.parseInt(match.group(1));
+				return Double.toString(((cc + 50) / 100) / 10.0);
+			});
 			String code = item.path("code").asString("").trim().replaceAll("\\s+", " ");
 			if (code.isEmpty() || code.length() > MAX_CODE_LENGTH || code.equalsIgnoreCase(name)) {
 				code = null;
@@ -281,12 +231,11 @@ public class EngineSuggestionService {
 					+ (code == null ? "" : code.toLowerCase(Locale.ROOT));
 			unique.putIfAbsent(key, option);
 		}
-		List<EngineOption> engines = new ArrayList<>(unique.values());
-		engines.sort(Comparator
-			.comparing((EngineOption e) -> e.fuel() == null ? Integer.MAX_VALUE : e.fuel().ordinal())
-			.thenComparing(e -> e.powerCv() == null ? Integer.MAX_VALUE : e.powerCv())
-			.thenComparing(EngineOption::name));
-		return engines.size() > maxEngines ? List.copyOf(engines.subList(0, maxEngines)) : List.copyOf(engines);
+		return unique.values().stream().limit(maxEngines).toList();
+	}
+
+	private static List<EngineOption> withoutCodes(List<EngineOption> options) {
+		return options.stream().map(e -> new EngineOption(e.name(), e.fuel(), e.powerCv(), null)).distinct().toList();
 	}
 
 	private void store(String brandId, String modelId, int year, List<EngineOption> engines) {

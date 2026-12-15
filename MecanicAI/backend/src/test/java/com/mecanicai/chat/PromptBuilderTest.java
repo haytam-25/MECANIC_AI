@@ -28,8 +28,8 @@ class PromptBuilderTest {
 	@Test
 	void thePlateIsNeverSentToTheAi() {
 		VehicleSpec leon = new VehicleSpec("seat", "SEAT", "leon", "León", 2016, "1.6 TDI", Fuel.DIESEL, 115,
-				"1234BCD");
-		assertThat(PromptBuilder.systemPrompt(leon)).doesNotContain("1234BCD");
+				"1234BCD", 150_000);
+		assertThat(PromptBuilder.systemPrompt(leon)).contains("150000 km").doesNotContain("1234BCD");
 	}
 
 	@Test

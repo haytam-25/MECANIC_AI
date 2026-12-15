@@ -25,8 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mecanicai.common.AppException;
 import com.mecanicai.config.AppProperties;
 import com.mecanicai.user.UserService;
+import com.mecanicai.vehicle.KilometersDeserializer;
 import com.mecanicai.vehicle.VehicleService;
 
+import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -42,7 +44,7 @@ public class RepairService {
 	public record RepairRequest(
 			@NotNull UUID vehicleId,
 			@NotNull LocalDate date,
-			@NotNull @Min(0) @Max(2_000_000) Integer km,
+			@NotNull @JsonDeserialize(using = KilometersDeserializer.class) @Min(0) @Max(2_000_000) Integer km,
 			@NotNull @Size(min = 1, max = 12) List<@NotBlank @Size(max = 40) String> types,
 			@Min(0) @Max(10_000_000) Integer priceCents,
 			@Size(max = 80) String workshop,
@@ -92,7 +94,7 @@ public class RepairService {
 		// Uno a uno por usuario: si no, varias peticiones a la vez cuentan lo mismo y se pasan del tope
 		users.lock(userId);
 		// Comprueba que el coche es suyo
-		vehicles.require(userId, request.vehicleId());
+		vehicles.require(userId, request.vehicleId()).recordReading(request.km());
 		int max = props.limits().maxRepairs();
 		int count = jdbc.sql("SELECT count(*) FROM repair WHERE user_id = :user")
 			.param("user", userId)
@@ -128,6 +130,7 @@ public class RepairService {
 	@Transactional
 	public Repair update(UUID userId, UUID repairId, RepairRequest request) {
 		Clean clean = validate(request);
+		users.lock(userId);
 		int updated = jdbc.sql("""
 				UPDATE repair SET repair_date = :date, km = :km, types_json = :types, price_cents = :price,
 				workshop = :workshop, notes = :notes
@@ -145,6 +148,7 @@ public class RepairService {
 		if (updated == 0) {
 			throw AppException.notFound("Reparación no encontrada");
 		}
+		vehicles.require(userId, request.vehicleId()).recordReading(request.km());
 		return jdbc.sql(SELECT + " WHERE id = :id").param("id", repairId).query(this::map).single();
 	}
 

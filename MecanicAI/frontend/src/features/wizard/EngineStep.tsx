@@ -3,9 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { fetchEngines } from '../../api/endpoints.ts'
 import type { EngineOption, EngineSuggestions, Fuel, VehicleSpec } from '../../api/types.ts'
 import { Icon } from '../../components/Icon.tsx'
-import { Wheel } from '../../components/Wheel.tsx'
 import { FUEL_LABELS, FUELS } from '../../lib/vehicle.ts'
-import { StepHead } from './parts.tsx'
+import { Loading, StepHead } from './parts.tsx'
 import { type PickedBrand, type PickedModel } from './selection.ts'
 
 export type EngineChoice = Pick<VehicleSpec, 'engine' | 'fuel' | 'powerCv'>
@@ -20,7 +19,7 @@ interface EngineStepProps {
 
 type Mode = 'list' | 'manual' | 'unknown'
 
-/** Marcas en las que la IA devuelve también el código de motor (ver EngineSuggestionService). */
+/** El catálogo documenta códigos de motor para estas marcas. */
 const BRANDS_WITH_CODES = new Set(['bmw', 'volkswagen', 'audi'])
 
 const MANUAL_PLACEHOLDERS: Record<string, string> = {
@@ -42,6 +41,8 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
   // Solo se pueden sugerir motorizaciones de coches del catálogo y de un año de venta conocido
   const canSuggest = Boolean(brand.id && model.id && model.years.includes(year))
   const [mode, setMode] = useState<Mode>(canSuggest ? 'list' : 'manual')
+  const showCodes = Boolean(brand.id && BRANDS_WITH_CODES.has(brand.id))
+  const [attempt, setAttempt] = useState(0)
   const [suggestions, setSuggestions] = useState<EngineSuggestions | null>(null)
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
     return () => {
       active = false
     }
-  }, [canSuggest, brand.id, model.id, year])
+  }, [canSuggest, brand.id, model.id, year, attempt])
 
   return (
     <div className="step">
@@ -62,14 +63,20 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
       {mode === 'list' && (
         <>
           {suggestions === null ? (
-            <EngineLoading
-              carName={`${brand.name} ${model.name} de ${year}`}
-              withCodes={Boolean(brand.id && BRANDS_WITH_CODES.has(brand.id))}
-            />
+            <Loading text="Consultando las motorizaciones…" />
           ) : suggestions.engines.length === 0 ? (
             <div className="notice">
               <Icon name="alert" size={20} />
-              <span>No he podido encontrar sus motorizaciones. Escríbela tú o dime solo el combustible.</span>
+              <span>{suggestions.source === 'catalog'
+                ? 'Todavía no tenemos motores registrados para este modelo y año.'
+                : suggestions.source === 'limited' ? 'Se ha alcanzado el límite de consultas de motores.'
+                  : 'No se ha podido obtener la lista de motores.'} Puedes escribir el motor o continuar sin saberlo.</span>
+              {suggestions.source !== 'catalog' && suggestions.source !== 'limited' && (
+                <button type="button" className="link-btn" onClick={() => {
+                  setSuggestions(null)
+                  setAttempt((previous) => previous + 1)
+                }}>Reintentar</button>
+              )}
             </div>
           ) : (
             <>
@@ -79,11 +86,11 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
                     <button
                       type="button"
                       className="engine-card"
-                      onClick={() => onPick({ engine: engineName(engine), fuel: engine.fuel, powerCv: engine.powerCv })}
+                      onClick={() => onPick({ engine: showCodes ? engineName(engine) : engine.name, fuel: engine.fuel, powerCv: engine.powerCv })}
                     >
                       <span className="engine-card__name">
                         {engine.name}
-                        {engine.code && (
+                        {showCodes && engine.code && (
                           <span className="engine-card__code" title="Código de motor">
                             {engine.code}
                           </span>
@@ -98,11 +105,13 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
                 ))}
               </ul>
               <p className="muted small">
-                {suggestions.source === 'demo'
-                  ? 'Lista de ejemplo: la IA está en modo demo.'
-                  : brand.id && BRANDS_WITH_CODES.has(brand.id)
-                    ? 'Lista y códigos de motor sugeridos por la IA. Si dudas, el código viene en la ficha técnica o grabado en el bloque motor.'
-                    : 'Lista sugerida por la IA. Si dudas, míralo en la ficha técnica o en el permiso de circulación.'}
+                {suggestions.source === 'catalog'
+                  ? showCodes
+                    ? 'Selección de motores habituales. Comprueba el código en la documentación del vehículo.'
+                    : 'Motores habituales de ese año. Si falta el tuyo, puedes escribirlo abajo.'
+                  : suggestions.source === 'demo'
+                    ? 'Lista de ejemplo: la IA está en modo demo.'
+                    : 'Motorizaciones sugeridas por la IA.'}
               </p>
             </>
           )}
@@ -146,41 +155,6 @@ export function EngineStep({ brand, model, year, onPick, onBack }: EngineStepPro
           </button>
         )}
       </div>
-    </div>
-  )
-}
-
-/** Cada cuánto cambia el texto mientras la IA busca los motores. */
-const LOADING_STEP_MS = 3000
-
-/**
- * La IA puede tardar 10-20 s en devolver la lista: el texto va cambiando para que se vea que la búsqueda sigue en
- * marcha y la página no se ha quedado colgada. El último mensaje se queda fijo hasta que llega la respuesta.
- */
-function EngineLoading({ carName, withCodes }: { carName: string; withCodes: boolean }) {
-  const messages = [
-    `Consultando las motorizaciones del ${carName}…`,
-    'Clasificándolas por tipo de combustible…',
-    withCodes ? 'Buscando el código de cada motor…' : 'Comprobando potencias y versiones…',
-    'Preparando la lista de motores encontrados…',
-    'Revisando que los datos sean correctos…',
-    'Casi listo, un momento más…',
-  ]
-  const last = messages.length - 1
-  const [index, setIndex] = useState(0)
-
-  useEffect(() => {
-    if (index >= last) return
-    const timer = setTimeout(() => setIndex(index + 1), LOADING_STEP_MS)
-    return () => clearTimeout(timer)
-  }, [index, last])
-
-  return (
-    <div className="engine-loading" aria-busy="true">
-      <Wheel size={52} spinning />
-      <p key={index} className="engine-loading__text" role="status" aria-live="polite">
-        {messages[index]}
-      </p>
     </div>
   )
 }

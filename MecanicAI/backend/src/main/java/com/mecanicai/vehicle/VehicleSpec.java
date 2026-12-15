@@ -11,8 +11,10 @@ import jakarta.validation.constraints.Size;
 
 import com.mecanicai.common.AppException;
 
+import tools.jackson.databind.annotation.JsonDeserialize;
+
 /**
- * Datos de un vehículo tal y como los elige el usuario en el asistente (marca, modelo, año, motorización y,
+ * Datos de un vehículo tal y como los elige el usuario en el asistente (marca, modelo, año, motorización, kilómetros y,
  * si quiere, la matrícula). Los ids del catálogo son opcionales: si el usuario escribe una marca o modelo a mano,
  * van vacíos. La matrícula solo identifica el coche en el garaje: no forma parte de lo que se envía a la IA.
  */
@@ -25,7 +27,13 @@ public record VehicleSpec(
 		@Size(max = 100) String engine,
 		Fuel fuel,
 		@Min(1) @Max(2000) Integer powerCv,
-		@Size(max = 12) String plate) {
+		@Size(max = 12) String plate,
+		@JsonDeserialize(using = KilometersDeserializer.class) @Min(0) @Max(2_000_000) Integer currentKm) {
+
+	public VehicleSpec(String brandId, String brand, String modelId, String model, int year, String engine,
+			Fuel fuel, Integer powerCv, String plate) {
+		this(brandId, brand, modelId, model, year, engine, fuel, powerCv, plate, null);
+	}
 
 	/**
 	 * Limpia espacios y caracteres de control (saltos de línea, tabuladores…) y convierte los textos vacíos en null. La
@@ -34,21 +42,25 @@ public record VehicleSpec(
 	 */
 	public VehicleSpec normalized() {
 		return new VehicleSpec(blankToNull(brandId), clean(brand), blankToNull(modelId), clean(model), year,
-				blankToNull(engine), fuel, powerCv, normalizePlate(plate));
+				blankToNull(engine), fuel, powerCv, normalizePlate(plate), currentKm);
 	}
 
-	/** Mismo coche sin contar la matrícula (misma marca, modelo, año y motorización). */
+	/** Mismo coche sin contar la matrícula ni los kilómetros (misma marca, modelo, año y motorización). */
 	public boolean sameCar(VehicleSpec other) {
-		return withPlate(null).equals(other.withPlate(null));
+		return identity().equals(other.identity());
+	}
+
+	private VehicleSpec identity() {
+		return new VehicleSpec(brandId, brand, modelId, model, year, engine, fuel, powerCv, null, null);
 	}
 
 	public VehicleSpec withPlate(String newPlate) {
-		return new VehicleSpec(brandId, brand, modelId, model, year, engine, fuel, powerCv, newPlate);
+		return new VehicleSpec(brandId, brand, modelId, model, year, engine, fuel, powerCv, newPlate, currentKm);
 	}
 
 	/** Mismo coche con otra marca y modelo (ids del catálogo, o null si se escribieron a mano). */
 	public VehicleSpec withCatalogNames(String newBrandId, String newBrand, String newModelId, String newModel) {
-		return new VehicleSpec(newBrandId, newBrand, newModelId, newModel, year, engine, fuel, powerCv, plate);
+		return new VehicleSpec(newBrandId, newBrand, newModelId, newModel, year, engine, fuel, powerCv, plate, currentKm);
 	}
 
 	public void validateYear(ZoneId zone) {

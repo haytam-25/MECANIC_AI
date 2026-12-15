@@ -51,6 +51,21 @@ class VehicleSpecTest {
 		assertThat(ibiza("1234BCD").label()).isEqualTo("SEAT Ibiza (2010)");
 	}
 
+	@Test
+	void historicalRepairsDoNotRollBackTheOdometer() {
+		Vehicle car = new Vehicle(java.util.UUID.randomUUID(), ibiza("1234BCD"));
+		assertThat(car.toSpec().currentKm()).isNull();
+		car.recordReading(150_000);
+		car.recordReading(70_000);
+		car.recordReading(null);
+		assertThat(car.toSpec().currentKm()).isEqualTo(150_000);
+		assertThat(car.toSpec().sameCar(ibiza(null))).isTrue();
+		car.recordReading(155_000);
+		assertThat(car.toSpec().currentKm()).isEqualTo(155_000);
+		car.correctReading(0);
+		assertThat(car.toSpec().currentKm()).isZero();
+	}
+
 	private static VehicleSpec ibiza(String plate) {
 		return new VehicleSpec(null, "SEAT", null, "Ibiza", 2010, null, null, null, plate);
 	}

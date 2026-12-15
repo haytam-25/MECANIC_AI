@@ -1,22 +1,27 @@
 # MecanicAI · Tu mecánico con IA
 
-SaaS web (pensado para el móvil) en el que el usuario elige su coche —**marca → modelo → año → motorización**— y
+SaaS web (pensado para el móvil) en el que el usuario elige su coche —**marca → modelo → año → motorización → matrícula y kilómetros**— y
 después pregunta lo que necesite a un mecánico de inteligencia artificial que responde teniendo en cuenta ese coche
 concreto.
 
 | Portada | Elige la marca | Motorización | Tu coche |
 | :---: | :---: | :---: | :---: |
-| ![Portada con inicio de sesión con Google o modo invitado](docs/capturas/1-portada.png) | ![Asistente: elegir la marca](docs/capturas/2-elige-marca.png) | ![Motorizaciones sugeridas por la IA](docs/capturas/3-motorizacion.png) | ![Página del coche: chat e informe médico](docs/capturas/4-coche.png) |
+| ![Portada con inicio de sesión con Google o modo invitado](docs/capturas/1-portada.png) | ![Asistente: elegir la marca](docs/capturas/2-elige-marca.png) | ![Sugerencias de motorización por modelo y año](docs/capturas/3-motorizacion.png) | ![Página del coche: chat e informe médico](docs/capturas/4-coche.png) |
 | **Chat con la IA** | **Garaje** | **Informe médico** | |
 | ![Chat con el mecánico IA](docs/capturas/5-chat.png) | ![Garaje en el menú lateral](docs/capturas/6-garaje.png) | ![Informe médico por colores](docs/capturas/7-informe.png) | |
 
 ## Funcionalidades
 
-- **Asistente del coche** en 4 pasos con buscador. Catálogo de ~57 marcas y ~690 modelos del mercado español con sus
-  años de venta. Las **motorizaciones las sugiere la IA** para ese modelo y año y se guardan en caché (cada combinación
-  se consulta una sola vez). Si el coche no está, se puede escribir a mano o elegir "no sé el motor". Al final se
-  puede indicar la **matrícula** (opcional): distingue el coche en el garaje y sale en el PDF del historial de
-  reparaciones; nunca se envía a la IA.
+- **Asistente del coche** en 5 pasos con buscador. Catálogo de 57 marcas y 690 modelos del mercado español con sus
+  años de venta. El [catálogo local](docs/catalogo-motores.md) sugiere hasta seis motores por modelo y año para
+  19 marcas, incluida Fiat. Si falta un año en una marca local, puedes introducir el motor a mano sin consultar a Gemini. Para las demás se consulta la caché y, si falta la combinación, Gemini.
+  Si el coche no está, se puede escribir a mano o elegir "no sé el motor". El último paso pide los
+  **kilómetros actuales** (obligatorios, entre 0 y 2.000.000) y la **matrícula** opcional. El chat usa el kilometraje
+  y omite la matrícula. El PDF del historial incluye ambos datos si se conocen.
+- **Kilometraje del garaje**. Los coches anteriores a V13 siguen disponibles sin lectura. Puedes introducirla o
+  corregirla manualmente en la ficha. Las nuevas reparaciones y los nuevos informes proponen los km actuales.
+  Guardar una lectura superior actualiza el coche. Una reparación de 70.000 km conserva esa cifra en su historial
+  aunque el coche ya tenga 150.000 km. Los informes guardados conservan su propia lectura.
 - **Chat con IA en tiempo real** (streaming, como ChatGPT/Gemini): respuestas en Markdown, botón de detener, reintentar
   si falla, copiar la respuesta y sugerencias rápidas. El "mecánico" conoce el coche, avisa de los riesgos de seguridad y
   dice cuándo ir al taller.
@@ -103,7 +108,7 @@ MecanicAI/
 ├── backend/            API REST (Spring Boot)
 │   └── src/main/
 │       ├── java/com/mecanicai/   auth, user, vehicle, catalog, chat, ai, usage, config
-│       └── resources/            application.yml, catalog/vehicles.json, db/migration (Flyway)
+│       └── resources/            application.yml, catalog/{vehicles,engines}.json, db/migration (Flyway)
 ├── frontend/           Web (React + Vite)
 │   └── src/            api, components, context, features (wizard, chat), pages, styles
 ├── compose.yaml        Despliegue con contenedores (PostgreSQL + backend + nginx)
@@ -252,7 +257,8 @@ envía nada: el email se escribe en el log del backend, útil para probarlo en l
 ```mermaid
 flowchart LR
   U[Móvil / navegador] -->|marca, modelo, año| C[Catálogo JSON]
-  U -->|motorizaciones| E[IA Gemini + caché en BD]
+  U -->|motores de 19 marcas| C
+  U -->|motores de otras marcas| E[IA Gemini + caché en BD]
   U -->|pregunta| S[Backend Spring Boot]
   S -->|historial + datos del coche| G[Gemini]
   G -->|respuesta en streaming| S -->|Server-Sent Events| U
@@ -278,7 +284,7 @@ flowchart LR
   para una sola instancia del backend.
 - **Caché de mantenimiento**: los ids de marca y modelo que envía el navegador se comprueban contra el catálogo y a la
   IA le llegan los nombres del catálogo (`CatalogService.canonical`), para que nadie pueda guardar la respuesta de
-  otro coche como la de uno conocido.
+  otro coche como la de uno conocido. El kilometraje y la matrícula quedan fuera de la clave de caché y de la petición del plan.
 - **Prompt del mecánico**: `backend/src/main/java/com/mecanicai/chat/PromptBuilder.java`.
 - **Catálogo**: `backend/src/main/resources/catalog/vehicles.json` (formato `"Modelo": "1991-2004,2024-"`); se puede
   ampliar sin tocar código.
@@ -290,13 +296,16 @@ flowchart LR
 | GET | `/api/auth/me` | Usuario (o invitado), uso de hoy y opciones disponibles |
 | POST | `/api/auth/logout` · DELETE `/api/auth/account` | Cerrar sesión · borrar cuenta y datos |
 | GET | `/api/catalog/brands` · `/api/catalog/brands/{marca}/models` | Catálogo |
-| GET | `/api/catalog/engines?brand=&model=&year=` | Motorizaciones sugeridas por la IA |
-| GET/POST/DELETE | `/api/vehicles` | Garaje del usuario |
+| GET | `/api/catalog/engines?brand=&model=&year=` | Motorizaciones por modelo y año. [Cobertura y fuentes del catálogo local](docs/catalogo-motores.md). Las demás marcas usan la caché y Gemini. |
+| GET/POST | `/api/vehicles` | Listar o crear coches (el alta requiere `currentKm`) |
+| DELETE | `/api/vehicles/{id}` | Eliminar un coche |
+| POST | `/api/vehicles/import` | Importar coches de invitado, incluidos los antiguos sin lectura |
+| PATCH | `/api/vehicles/{id}/kilometers` | Corregir el kilometraje con `{"currentKm":150000}` |
 | GET/POST/DELETE | `/api/conversations` | Historial de consultas |
 | POST | `/api/conversations/{id}/messages` · `/retry` | Pregunta / reintento (respuesta en streaming SSE) |
 | POST | `/api/conversations/import` | Guarda en la cuenta la consulta hecha como invitado |
 | POST/DELETE | `/api/conversations/{id}/share` | Crea o renueva el enlace público de la consulta · deja de compartirla |
-| GET | `/api/shared/{token}` | Consulta compartida (pública, sin sesión): coche y mensajes, sin matrícula |
+| GET | `/api/shared/{token}` | Consulta compartida (pública, sin sesión): coche y mensajes. La ficha omite matrícula y kilometraje, aunque los mensajes pueden mencionar estos datos |
 | POST | `/api/guest/chat` | Chat de invitado (streaming SSE) |
 | GET | `/api/documents` | Documentación de todos los coches (secciones y archivos, sin su contenido) |
 | POST · PUT · DELETE | `/api/documents/sections` · `/sections/{id}` | Crear, cambiar (nombre, caducidad y aviso) o borrar una sección |
@@ -427,6 +436,22 @@ Debe salir la IP pública de tu conexión (la de <https://ifconfig.me>), no una 
 En la consola de Google (ver [Configurar el login con Google](#configurar-el-login-con-google)) añade el origen
 `https://mecanicai.org` y la redirección `https://mecanicai.org/login/oauth2/code/google`, y **publica la app**
 (Público → Publicar aplicación) para que pueda entrar cualquier cuenta de Google.
+
+### Despliegue del kilometraje en producción (V13)
+
+1. Conserva las imágenes de la versión anterior y el volumen de PostgreSQL. Evita `docker compose down -v`.
+   Ejecuta `docker compose exec backup sh /opt/backup/backup.sh`, comprueba el archivo nuevo con
+   `gzip -t backups/mecanicai-FECHA.sql.gz` (sustituye el nombre por el real) y guarda una copia fuera del servidor.
+   Prueba la restauración en una base aislada antes de desplegar.
+2. Anota el recuento de coches y reparaciones con
+   `docker compose exec db psql -U mecanicai -d mecanicai -c 'SELECT (SELECT count(*) FROM vehicle), (SELECT count(*) FROM repair)'`.
+3. Ejecuta `docker compose up -d --no-deps --build backend`. Comprueba en `docker compose logs backend` que
+   Flyway aplicó V13 y arrancó el servicio. La migración solo añade la columna `vehicle.current_km`, que admite valores nulos.
+   Repite el recuento y comprueba que un coche antiguo conserva su historial.
+4. Ejecuta `docker compose up -d --no-deps --build frontend`. Recarga las pestañas abiertas antes de dar de alta
+   coches, ya que el formulario anterior no envía los kilómetros. Comprueba el alta y una reparación antigua.
+5. Si hay que volver atrás, conserva la columna y el registro de Flyway. Prueba la versión anterior sobre una
+   copia migrada antes de arrancarla. Si rechaza V13, despliega una corrección compatible con esa migración.
 
 ### Mantenimiento
 

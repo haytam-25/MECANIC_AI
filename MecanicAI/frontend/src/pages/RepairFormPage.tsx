@@ -125,7 +125,7 @@ export function RepairFormPage() {
           initial={
             editing
               ? toDraft(editing)
-              : { types: [], date: today, km: '', price: '', workshop: '', notes: '' }
+              : { types: [], date: today, km: String(vehicle.currentKm ?? ''), price: '', workshop: '', notes: '' }
           }
           others={others}
           editing={Boolean(editing)}

@@ -22,7 +22,7 @@ function diaryFull(max: number): ApiError {
  * invitado, en el garaje de esta pestaña.
  */
 export function useRepairs() {
-  const { me, guestRepairs, saveGuestRepair, removeGuestRepair } = useSession()
+  const { me, recordReading, guestRepairs, saveGuestRepair, removeGuestRepair } = useSession()
   const authenticated = Boolean(me?.authenticated)
   const max = me?.features.maxRepairs ?? 0
   const [account, setAccount] = useAccountList(authenticated, fetchRepairs)
@@ -35,15 +35,17 @@ export function useRepairs() {
       if (authenticated) {
         const saved = id ? await updateRepair(id, input) : await createRepair(input)
         setAccount((list) => sortRepairs([saved, ...(list ?? []).filter((r) => r.id !== saved.id)]))
+        recordReading(saved.vehicleId, saved.km)
         return saved
       }
       const existing = id ? guestRepairs.find((r) => r.id === id) : undefined
       if (!existing && max > 0 && guestRepairs.length >= max) throw diaryFull(max)
       const saved = existing ? { ...existing, ...input } : newGuestRepair(input)
       saveGuestRepair(saved)
+      recordReading(saved.vehicleId, saved.km)
       return saved
     },
-    [authenticated, guestRepairs, max, saveGuestRepair, setAccount],
+    [authenticated, guestRepairs, max, recordReading, saveGuestRepair, setAccount],
   )
 
   const remove = useCallback(

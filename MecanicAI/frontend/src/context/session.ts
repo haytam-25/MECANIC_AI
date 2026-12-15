@@ -16,6 +16,8 @@ export interface SessionValue {
   refreshLists(): Promise<void>
   /** Guarda el coche en el garaje (si ya estaba, devuelve el mismo). */
   addVehicle(spec: VehicleSpec): Promise<Vehicle>
+  updateKilometers(id: string, km: number): Promise<void>
+  recordReading(id: string, km: number): void
   /** Borra el coche, sus consultas, sus reparaciones y su cesta. */
   removeVehicle(id: string): Promise<void>
   removeConversation(id: string): Promise<void>
